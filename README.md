@@ -2,13 +2,13 @@
 
 # GT Coffee
 
-A small, fast Android app that drives a **Wendougee E-Bar** espresso machine directly over Bluetooth, with live
+A small, fast Android app that drives a **Wendougee Lita** espresso machine directly over Bluetooth, with live
 pressure, flow and weight charts, shot profiles, a shot history, **stop-by-weight with a Bookoo scale**, and grind
 settings pulled from **Home Assistant**. No account, no cloud, no ads: the tablet talks to the machine and the scale
 itself, and everything is stored on the tablet.
 
 > **Unofficial.** GT Coffee is a personal project, not affiliated with or endorsed by Wendougee or Bookoo. The machine's
-> Bluetooth protocol was worked out from the official app's traffic (see [docs/protocol.md](docs/protocol.md)). Use it
+> Bluetooth protocol was worked out from the traffic of Wendougee's official E-Bar app (see [docs/protocol.md](docs/protocol.md)). Use it
 > at your own risk: it starts and stops a machine that makes hot water and steam under pressure.
 
 ![Main screen](docs/screenshots/main.png)
@@ -19,7 +19,7 @@ itself, and everything is stored on the tablet.
   layout it was designed for and the only device it has been used on.
 - It has **not been tested on any other device**. It should install on Android 10 and later, and there is a stacked
   layout for narrow screens, but phones, portrait mode and other tablets are untested.
-- Machine: Wendougee E-Bar. Scale: Bookoo Themis Mini.
+- Machine: Wendougee Lita. Scale: Bookoo Themis Mini.
 
 ## Features
 
@@ -94,7 +94,7 @@ copy machine.properties.example machine.properties
 ```
 
 Fill in `machine.properties`:
-- `machine.address`: your E-Bar's Bluetooth address.
+- `machine.address`: your Lita's Bluetooth address.
 - `machine.bindCode`: the 10-character ID the official app sends when it connects. Leave it empty if you don't know
   it; [docs/protocol.md](docs/protocol.md) explains how to find it in a Bluetooth capture.
 - `ha.defaultUrl`: the Home Assistant address the Settings screen starts with.
@@ -135,7 +135,7 @@ location permission and Location switched on to search for Bluetooth devices (on
 |---|---|
 | `ebar-lite/` | The Android app (Kotlin, plain Android views, no other dependencies than OkHttp). |
 | `docs/ebar-lite.md` | How the app works inside, and things learned the hard way. |
-| `docs/protocol.md` | The E-Bar's Bluetooth protocol, as far as it is known. |
+| `docs/protocol.md` | The Lita's Bluetooth protocol, as far as it is known. |
 | `tools/` | Scripts used to decode Bluetooth captures of the official app. |
 
 ## Questions, ideas, problems
@@ -144,5 +144,5 @@ Please open an [issue](../../issues) on this repository.
 
 ## Licence
 
-[MIT](LICENSE). Wendougee, E-Bar, Bookoo, Themis, Home Assistant and Google are trademarks of their respective owners
+[MIT](LICENSE). Wendougee, Lita, E-Bar, Bookoo, Themis, Home Assistant and Google are trademarks of their respective owners
 and are named here only to say what this app works with.

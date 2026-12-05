@@ -1,4 +1,6 @@
-# Wendougee E-Bar BLE protocol (reverse-engineered)
+# Wendougee Lita BLE protocol (reverse-engineered)
+
+As used by Wendougee's official app, E-Bar.
 
 Source: HCI snoop capture `capture/btsnoop_hci.log`, 2026-10-10 (log times are UTC = local −2h), app `com.g472631889.stf` v3.1.0.
 Decode with `python -I tools/btsnoop_att.py capture/btsnoop_hci.log > capture/att.txt`, then `tools/modbus_regs.py`.
