@@ -141,3 +141,8 @@ location permission and Location switched on to search for Bluetooth devices (on
 ## Questions, ideas, problems
 
 Please open an [issue](../../issues) on this repository.
+
+## Licence
+
+[MIT](LICENSE). Wendougee, E-Bar, Bookoo, Themis, Home Assistant and Google are trademarks of their respective owners
+and are named here only to say what this app works with.
