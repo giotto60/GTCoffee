@@ -10,11 +10,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** Which profile each shot button runs, plus creating, editing and deleting profiles. */
+/**
+ * The shot buttons (which profile each runs; the names and grind helpers of Normal and Decaf), plus creating,
+ * editing and deleting profiles.
+ */
 class ProfilesScreen(
     private val ctx: Context,
     private val store: Store,
     private val close: () -> Unit,
+    private val onButtonsChanged: () -> Unit,
 ) : Screen() {
 
     private val frame = FrameLayout(ctx).apply { setBackgroundColor(Theme.bg) }
@@ -49,10 +53,27 @@ class ProfilesScreen(
         body.addView(ctx.caption("Shot buttons"))
         for (b in ShotButton.values()) {
             val assigned = profiles.firstOrNull { it.id == store.assignedId(b) } ?: profiles.first()
+            val entity = store.buttons.grindEntity(b)
+            val note = when {
+                !b.editable -> "Always runs as Rinse. Not saved to history."
+                entity != null -> "Grind from $entity. Saved to history."
+                else -> "No grind value. Saved to history."
+            }
+            val names = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ctx.label(store.buttons.label(b), 19f, font = Fonts.medium))
+                addView(ctx.label(note, 13f, Theme.dim), LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(2) })
+            }
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(ctx.label(b.label, 19f, font = Fonts.medium), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+                if (b.editable) {
+                    addView(
+                        ctx.flatButton("Edit", onClick = { editButton(b) }),
+                        LinearLayout.LayoutParams(ctx.dp(96), ctx.dp(48)).apply { marginEnd = ctx.dp(10) },
+                    )
+                }
                 addView(
                     ctx.flatButton("${assigned.name}  ▾", b.color) { pickProfile(b, profiles) },
                     LinearLayout.LayoutParams(ctx.dp(280), ctx.dp(48)),
@@ -86,13 +107,65 @@ class ProfilesScreen(
 
     private fun pickProfile(b: ShotButton, profiles: List<Profile>) {
         AlertDialog.Builder(ctx)
-            .setTitle("${b.label} button runs…")
+            .setTitle("${store.buttons.label(b)} button runs…")
             .setItems(profiles.map { it.name }.toTypedArray()) { _, i ->
                 store.assign(b, profiles[i].id)
                 showList()
             }
             .create()
             .showImmersive()
+    }
+
+    /** Name and Home Assistant grind helper of Normal or Decaf. */
+    private fun editButton(b: ShotButton) {
+        fun field(text: String, hintText: String, type: Int) = EditText(ctx).apply {
+            setText(text)
+            hint = hintText
+            setSingleLine()
+            inputType = type
+        }
+        val name = field(store.buttons.label(b), b.defaultLabel, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS).apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(ButtonSettings.MAX_LABEL))
+        }
+        val entity = field(
+            store.buttons.grindEntity(b) ?: "", "e.g. ${b.defaultGrindEntity}",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        )
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.dp(24), ctx.dp(8), ctx.dp(24), 0)
+            addView(ctx.label("Name on the button", 13f, Theme.dim))
+            addView(name)
+            addView(ctx.label("Home Assistant helper for the grind value (empty: none)", 13f, Theme.dim),
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(14) })
+            addView(entity)
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("${store.buttons.label(b)} button")
+            .setView(box)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Defaults", null)
+            .create()
+        dialog.showImmersive()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            name.setText(b.defaultLabel)
+            entity.setText(b.defaultGrindEntity ?: "")
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n = name.text.toString().trim()
+            val e = entity.text.toString().trim().lowercase()
+            when {
+                n.isEmpty() -> name.error = "Give the button a name"
+                e.isNotEmpty() && !ButtonSettings.ENTITY.matches(e) -> entity.error = "Looks like input_number.coffee_grind"
+                else -> {
+                    store.buttons.save(b, n, e)
+                    dialog.dismiss()
+                    onButtonsChanged()
+                    showList()
+                }
+            }
+        }
     }
 
     private fun showEditor(initial: Profile) {

@@ -1,5 +1,6 @@
 package com.ebarlite
 
+import android.content.Context
 import android.graphics.Color
 
 enum class Mode(val code: Char, val unit: String) {
@@ -80,11 +81,46 @@ data class Profile(val id: Long, val name: String, val segments: List<Segment>, 
     }
 }
 
-/** The three shot buttons on the main screen; each is bound to a profile chosen in the profile screen. */
-enum class ShotButton(val label: String, val color: Int, val hasGrind: Boolean) {
-    RINSE("Rinse", Color.rgb(64, 118, 184), false),
-    NORMAL("Normal", Color.rgb(47, 179, 109), true),
-    DECAF("Decaf", Color.rgb(196, 124, 62), true),
+/**
+ * The three shot buttons on the main screen; each is bound to a profile chosen in the profile screen.
+ * Rinse is fixed: always called "Rinse", never saved to history, no grind value. The other two can be renamed
+ * and given their own Home Assistant helper for the grind value (see [ButtonSettings]).
+ */
+enum class ShotButton(val defaultLabel: String, val color: Int, val defaultGrindEntity: String?) {
+    RINSE("Rinse", Color.rgb(64, 118, 184), null),
+    NORMAL("Normal", Color.rgb(47, 179, 109), "input_number.coffee_grind"),
+    DECAF("Decaf", Color.rgb(196, 124, 62), "input_number.decaf_grind");
+
+    val editable: Boolean get() = this != RINSE
+    val keepsHistory: Boolean get() = this != RINSE
+}
+
+/** The editable names and grind helpers of the shot buttons, kept in the app's preferences. */
+class ButtonSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("ebarlite", Context.MODE_PRIVATE)
+
+    fun label(b: ShotButton): String =
+        if (!b.editable) b.defaultLabel else prefs.getString("button_label_${b.name}", null)?.takeIf { it.isNotBlank() } ?: b.defaultLabel
+
+    /** The Home Assistant entity the button's grind value comes from; null when it has none. */
+    fun grindEntity(b: ShotButton): String? =
+        if (!b.editable) null else prefs.getString("button_grind_${b.name}", b.defaultGrindEntity)?.takeIf { it.isNotBlank() }
+
+    /** Saves a new name and helper ("" = no grind value). Rinse can't be changed. */
+    fun save(b: ShotButton, label: String, grindEntity: String) {
+        if (!b.editable) return
+        prefs.edit()
+            .putString("button_label_${b.name}", label.trim().take(MAX_LABEL))
+            .putString("button_grind_${b.name}", grindEntity.trim())
+            .apply()
+    }
+
+    companion object {
+        const val MAX_LABEL = 14
+
+        /** "input_number.coffee_grind": a domain, a dot, an object id (lower case, digits, underscores). */
+        val ENTITY = Regex("""^[a-z_]+\.[a-z0-9_]+$""")
+    }
 }
 
 /** Where the grind-size hint under each button comes from (see [HaGrind]). */

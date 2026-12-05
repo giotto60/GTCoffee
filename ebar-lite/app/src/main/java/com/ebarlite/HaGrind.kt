@@ -14,8 +14,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
- * Grind values from Home Assistant: `input_number.coffee_grind` (Normal) and `input_number.decaf_grind`.
- * Both are read over REST on connect and then kept current over the WebSocket `state_changed` feed;
+ * Grind values from Home Assistant: one helper per shot button, `input_number.coffee_grind` (Normal) and
+ * `input_number.decaf_grind` (Decaf) unless changed in the profile screen (see [ButtonSettings]).
+ * They are read over REST on connect and then kept current over the WebSocket `state_changed` feed;
  * after any disconnect it reconnects with backoff and re-reads both. The access token lives encrypted
  * (see [Secrets]) and is only ever sent in the Authorization header / WebSocket auth message.
  */
@@ -26,8 +27,8 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
     private val socketClient = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build()
     private val restClient = socketClient.newBuilder().pingInterval(0, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build()
 
-    private var coffee: Int? = null
-    private var decaf: Int? = null
+    private val buttons = ButtonSettings(context)
+    private val values = HashMap<String, Int?>()   // entity id -> value
     override var live = false
         private set
 
@@ -44,10 +45,17 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
     val url: String get() = prefs.getString(KEY_URL, DEFAULT_URL) ?: DEFAULT_URL
     val hasToken: Boolean get() = token() != null
 
-    override fun grindFor(button: ShotButton): Int? = when (button) {
-        ShotButton.NORMAL -> coffee
-        ShotButton.DECAF -> decaf
-        ShotButton.RINSE -> null
+    override fun grindFor(button: ShotButton): Int? = buttons.grindEntity(button)?.let { values[it] }
+
+    private fun entities(): List<String> = ShotButton.values().mapNotNull { buttons.grindEntity(it) }.distinct()
+
+    /** A button's helper changed: read the new one now rather than waiting for it to change. */
+    fun buttonsChanged() {
+        if (live) {
+            refreshAll(generation)
+            setLive(true, "Connected")
+        }
+        onChange()
     }
 
     // --- configuration ----------------------------------------------------------------------
@@ -62,8 +70,7 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
 
     fun forgetToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
-        coffee = null
-        decaf = null
+        values.clear()
         restart()
         onChange()
     }
@@ -129,7 +136,7 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
                 backoffMs = BACKOFF_MIN_MS
                 ws.send(JSONObject().put("id", 1).put("type", "subscribe_events").put("event_type", "state_changed").toString())
                 setLive(true, "Connected")
-                refreshBoth(generation)
+                refreshAll(generation)
             }
             "auth_invalid" -> {
                 generation++   // no retries with a token Home Assistant has refused
@@ -139,7 +146,7 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
             "event" -> {
                 val data = msg.optJSONObject("event")?.optJSONObject("data") ?: return
                 val entity = data.optString("entity_id")
-                if (entity == COFFEE || entity == DECAF) {
+                if (entity in entities()) {
                     val state = data.optJSONObject("new_state")?.optString("state")
                     update(entity, parse(state))
                 }
@@ -158,10 +165,10 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
 
     // --- values -----------------------------------------------------------------------------
 
-    /** Reads both entities over REST (done after every (re)connect so nothing missed while offline is lost). */
-    private fun refreshBoth(gen: Int) {
+    /** Reads every button's entity over REST (done after every (re)connect so nothing missed while offline is lost). */
+    private fun refreshAll(gen: Int) {
         val token = token() ?: return
-        for (entity in listOf(COFFEE, DECAF)) {
+        for (entity in entities()) {
             val request = Request.Builder().url("$url/api/states/$entity").header("Authorization", "Bearer $token").build()
             restClient.newCall(request).enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: IOException) = Unit
@@ -180,12 +187,14 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
     private fun parse(state: String?): Int? = state?.toDoubleOrNull()?.roundToInt()
 
     private fun update(entity: String, value: Int?) {
-        if (entity == COFFEE) coffee = value else decaf = value
+        values[entity] = value
         setLive(true, "Connected")
     }
 
     private fun setLive(isLive: Boolean, text: String) {
-        val shown = if (isLive) "$text · Normal ${coffee ?: "–"} · Decaf ${decaf ?: "–"}" else text
+        val grinds = ShotButton.values().filter { buttons.grindEntity(it) != null }
+            .joinToString("") { " · ${buttons.label(it)} ${grindFor(it) ?: "–"}" }
+        val shown = if (isLive) "$text$grinds" else text
         val changed = live != isLive || status != shown
         live = isLive
         status = shown
@@ -199,8 +208,6 @@ class HaGrind(context: Context, private val onChange: () -> Unit) : GrindProvide
         const val KEY_URL = "ha_url"
         const val KEY_TOKEN = "ha_token_enc"
         val DEFAULT_URL: String = BuildConfig.HA_DEFAULT_URL   // from machine.properties
-        const val COFFEE = "input_number.coffee_grind"
-        const val DECAF = "input_number.decaf_grind"
         const val BACKOFF_MIN_MS = 2_000L
         const val BACKOFF_MAX_MS = 60_000L
     }

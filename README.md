@@ -28,6 +28,8 @@ itself, and everything is stored on the tablet.
   about five times a second. Reconnects on its own.
 - **Three shot buttons** (Rinse, Normal, Decaf), each running the profile you assign to it. The button that started a
   shot turns into **STOP**; the others wait until it ends.
+- **Rinse** is fixed: it runs its profile but is never saved to history and has no grind value. **Normal** and
+  **Decaf** can be renamed (Profiles → *Edit*), and each can take its grind value from any Home Assistant helper, or none.
 - **Brew and steam boiler temperatures**, live, and their targets can be read and changed in Settings.
 - The machine doesn't reliably end a shot after the last segment, so the app ends it itself just after the profile's
   total time (it re-reads the brewing flag first, because the same button press would otherwise start a new shot).
@@ -67,13 +69,15 @@ itself, and everything is stored on the tablet.
 ### Shot history
 ![Shot history](docs/screenshots/history.png)
 
-- Every shot (except Rinse) is saved with its profile, grind setting, duration, peak pressure, brew temperature,
+- Every shot except Rinse is saved with its profile, grind setting, duration, peak pressure, brew temperature,
   final and target weight, and the full pressure, flow and weight curves.
 - Tap a shot to see it in the same layout as the live screen. Swipe far left to delete one.
 
 ### Grind settings from Home Assistant
-- Each shot button shows the grinder setting to use, e.g. **Normal · 22**, read from two Home Assistant helpers:
-  `input_number.coffee_grind` (Normal) and `input_number.decaf_grind` (Decaf). The value is saved with each shot.
+- Normal and Decaf show the grinder setting to use, e.g. **Normal · 22**, read from two Home Assistant helpers:
+  `input_number.coffee_grind` (Normal) and `input_number.decaf_grind` (Decaf) by default; each can be changed in
+  Profiles → *Edit*. The value is saved with each shot.
+- With no Home Assistant connection the buttons just show their names, and shots are saved without a grind value.
 - The values update live (Home Assistant WebSocket), and the app reconnects by itself.
 - Because the values live in Home Assistant, anything that can change a Home Assistant helper can change them. For
   example, with the helpers exposed to Google Assistant (through Home Assistant Cloud or the Google Assistant
@@ -114,7 +118,8 @@ Close the official app first: the machine accepts only one Bluetooth connection 
 
 ### 3. Home Assistant (optional)
 
-1. In Home Assistant, create two **Number** helpers: `input_number.coffee_grind` and `input_number.decaf_grind`.
+1. In Home Assistant, create two **Number** helpers: `input_number.coffee_grind` and `input_number.decaf_grind` (or
+   use your own and enter them in Profiles → *Edit*).
 2. Create a **long-lived access token** (your profile → Security).
 3. In GT Coffee: Settings → *Grind values from Home Assistant*, enter the address and paste the token, then
    **Save & connect**.

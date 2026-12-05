@@ -19,10 +19,11 @@ git-ignored; copy `machine.properties.example` to start. Close the original app 
 ## Screens
 - **Main** (`shotLayout` in `Ui.kt`, shared with a saved shot): Reset / Profiles / History / Settings down the left edge; shot timer, brew and
   steam temperature and connection status down the right edge; the pressure and flow charts one above the other in the middle; three shot
-  buttons underneath, each showing its grind value ("Normal · 25"). The button that started a shot turns into STOP; the others are disabled
+  buttons underneath, each showing its grind value ("Normal · 25") while Home Assistant is connected. The button that started a shot turns into STOP; the others are disabled
   until it ends. When a shot starts from a button, its profile's targets are drawn as dotted lines on the charts. On a narrow screen the
   columns collapse into one stack. The app is full screen (system bars hidden; swipe from the edge to show them briefly).
-- **Profiles**: choose which profile each button runs; create, edit and delete profiles. A profile is any number (up to 12) of timed
+- **Profiles**: choose which profile each button runs; rename Normal and Decaf and pick their grind helpers (`ButtonSettings` in
+  `Profile.kt`; Rinse is fixed); create, edit and delete profiles. A profile is any number (up to 12) of timed
   segments, each a pressure (bar) or flow (ml/s) target.
 - **History**: every shot except Rinse is saved when it ends (profile and its segments, grind value, duration, peak, brew temperature, and
   the pressure and pump curves). The list shows a small pressure graph (with a 0 to 10 bar axis) per shot. Tap one to see it in the same
@@ -45,10 +46,11 @@ drawn as curves through midpoints. Pressure is fixed at 0–10 bar (higher value
 Flow is the slope of the pump counter over a window that stretches from 1 s to 4 s until it spans 3 ml (`FlowRate.kt`).
 
 ## Grind values (Home Assistant)
-`HaGrind` reads `input_number.coffee_grind` (Normal) and `input_number.decaf_grind` over REST, keeps them current over the WebSocket
-`state_changed` feed, reconnects with backoff and re-reads both after a reconnect. The long-lived token is typed into Settings and stored
+`HaGrind` reads each button's helper (by default `input_number.coffee_grind` for Normal and `input_number.decaf_grind` for Decaf,
+changeable in Profiles) over REST, keeps them current over the WebSocket `state_changed` feed, reconnects with backoff and re-reads them
+after a reconnect or a change of helper. The long-lived token is typed into Settings and stored
 encrypted with a key in the Android Keystore (`Secrets.kt`); it is never in the source or in backups. The value showing when a shot starts
-is saved with it. Captions are dimmed while Home Assistant is unreachable.
+is saved with it. While Home Assistant is unreachable the buttons show only their names, and shots are saved without a grind value.
 
 ## Database
 `Store.kt` (SQLite, version 2). Version 2 moved profiles to segments, added the pump curve and the profile to each shot, and cleaned up the

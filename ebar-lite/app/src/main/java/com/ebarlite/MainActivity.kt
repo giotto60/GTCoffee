@@ -306,7 +306,7 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
         resetButton = flatButton("Reset") { resetCharts() }
         val nav = listOf(
             resetButton,
-            flatButton("Profiles") { open(ProfilesScreen(this, store, ::closeScreen)) },
+            flatButton("Profiles") { open(ProfilesScreen(this, store, ::closeScreen) { ha.buttonsChanged() }) },
             flatButton("History") { open(HistoryScreen(this, store, ::closeScreen)) },
             flatButton("Settings") {
                 open(
@@ -395,15 +395,15 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
         timerText.setTextColor(if (bright) Theme.text else Theme.dim)
     }
 
-    /** "Normal · 25": the button's name, then the grind value (dimmed while Home Assistant is unreachable). */
-    private fun buttonLabel(b: ShotButton, base: Int): CharSequence {
-        if (!b.hasGrind) return b.label
-        val g = grind.grindFor(b)?.toString() ?: "–"
-        val s = "${b.label}  ·  $g"
-        val alpha = if (grind.live) 255 else 120
-        return SpannableString(s).apply {
-            setSpan(ForegroundColorSpan(Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))), b.label.length, s.length, 0)
-        }
+    /** The grind value to show and save for [b]: only while Home Assistant is connected, so a stale number is never shown. */
+    private fun liveGrind(b: ShotButton): Int? = if (grind.live) grind.grindFor(b) else null
+
+    /** "Normal · 25": the button's name, then the grind value; just the name when there is no live value. */
+    private fun buttonLabel(b: ShotButton): CharSequence {
+        val label = store.buttons.label(b)
+        val g = liveGrind(b) ?: return label
+        val s = "$label  ·  $g"
+        return s
     }
 
     private fun updateButtons() {
@@ -420,8 +420,7 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
                 brewing -> Unit
                 else -> { color = b.color; on = true }
             }
-            val base = if (color == Theme.neutral) Theme.dim else Color.WHITE
-            button.text = plain ?: buttonLabel(b, base)
+            button.text = plain ?: buttonLabel(b)
             if (color == Theme.neutral) {
                 button.background = rounded(Theme.neutral, 24f, Theme.border)
                 button.setTextColor(Theme.dim)
@@ -447,7 +446,7 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
             val profile = store.profileFor(b)
             activeButton = b
             activeProfile = profile
-            activeGrind = grind.grindFor(b)
+            activeGrind = liveGrind(b)
             // Zero the scale now, while the machine is still being sent the profile, so the shot starts from 0 g.
             if (scaleState == Scale.State.CONNECTED) scale.tare()
             machine.startShot(profile)
@@ -560,16 +559,16 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
         updateButtons()
     }
 
-    /** Saves the shot in progress (if any); rinses are not kept. */
+    /** Saves the shot in progress (if any); rinses are not kept (see [ShotButton.keepsHistory]). */
     private fun saveRecording(s: Machine.Sample?) {
         lastSavedId = 0L
         val r = rec ?: return
         rec = null
-        if (s == null || r.t.size < 5 || r.button == ShotButton.RINSE) return
+        if (s == null || r.t.size < 5 || r.button?.keepsHistory == false) return
         val duration = if (s.shotSeconds > r.t.last()) s.shotSeconds else r.t.last()
         r.savedId = store.addShot(
             ShotRecord(
-                id = 0, startedAt = r.startedAt, button = r.button?.label, profile = r.profile?.name ?: "Started on machine",
+                id = 0, startedAt = r.startedAt, button = r.button?.let { store.buttons.label(it) }, profile = r.profile?.name ?: "Started on machine",
                 grind = r.grind, durationS = duration, peakBar = r.peak, brewTemp = r.brewTemp, segments = r.profile?.encode(),
                 t = r.t.toFloatArray(), bar = r.bar.toFloatArray(), cup = r.cup.toFloatArray(), pump = r.pump.toFloatArray(),
                 weight = r.weight.toFloatArray(), targetGrams = r.profile?.targetGrams,

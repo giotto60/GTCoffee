@@ -38,6 +38,7 @@ class ShotRecord(
 class Store(context: Context) : SQLiteOpenHelper(context, "ebarlite.db", null, 3) {
 
     private val prefs = context.getSharedPreferences("ebarlite", Context.MODE_PRIVATE)
+    val buttons = ButtonSettings(context)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, segments TEXT NOT NULL, target_tenths INTEGER NOT NULL DEFAULT 0)")
@@ -49,7 +50,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "ebarlite.db", null, 3
         )
         val edit = prefs.edit()
         for (b in ShotButton.values()) {
-            val id = db.insert("profiles", null, values(Profile.captured(b.label)))
+            val id = db.insert("profiles", null, values(Profile.captured(b.defaultLabel)))
             edit.putLong("button_${b.name}", id)
         }
         edit.apply()
