@@ -1,0 +1,12 @@
+# Copy this file to machine.properties (same folder) and fill in your own values.
+# machine.properties is git-ignored, so your machine's details never end up in the repository.
+
+# Bluetooth address of your E-Bar (Android: Settings > Bluetooth, or a BLE scanner app such as nRF Connect).
+machine.address=00:00:00:00:00:00
+
+# The 10-character ID the official app sends right after connecting (cmd 04 on the 2C10 characteristic).
+# Leave empty if you don't know it; see docs/protocol.md for how to find it in a Bluetooth capture.
+machine.bindCode=
+
+# Pre-filled Home Assistant address in Settings (can be changed in the app).
+ha.defaultUrl=http://homeassistant.local:8123

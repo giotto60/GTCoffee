@@ -1,0 +1,27 @@
+# Whitelist: ignore everything, then allow only what belongs in the repository.
+# Anything new must be added here on purpose, so captures, keys, tools and vendor files can't slip in.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/docs/
+!/ebar-lite/
+!/tools/
+/tools/*
+!/tools/btsnoop_att.py
+!/tools/modbus_regs.py
+
+# Inside the app: build output, local paths and private settings stay out.
+/ebar-lite/machine.properties
+/ebar-lite/local.properties
+/ebar-lite/.gradle/
+/ebar-lite/.kotlin/
+/ebar-lite/.idea/
+/ebar-lite/build/
+/ebar-lite/app/build/
+*.iml
+*.keystore
+*.jks
+*.apk
+*.apks
+*.aab
