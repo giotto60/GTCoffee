@@ -3,6 +3,7 @@ package com.ebarlite
 import android.app.AlertDialog
 import android.content.Context
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
@@ -26,6 +27,7 @@ class HistoryScreen(
     private val frame = FrameLayout(ctx).apply { setBackgroundColor(Theme.bg) }
     override val view: View = frame
     private val dateFormat = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault())
+    private val headerFormat = SimpleDateFormat("d MMM · HH:mm", Locale.getDefault())
     private var inDetail = false
 
     init {
@@ -91,20 +93,30 @@ class HistoryScreen(
             addView(ctx.label(details(s), 13f, Theme.dim), LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(3) })
         }
         addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ctx.dp(24) })
-        // "Normal · 22" in the same large type as the shot time next to it
-        listOfNotNull(s.button, s.grind?.toString()).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let {
-            addView(ctx.label(it, 30f, font = Fonts.light), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dp(36) })
-        }
-        addView(ctx.label("", 30f, font = Fonts.light).apply { this.text = seconds(s.durationS) }, LinearLayout.LayoutParams(-2, -2))
+        // "Decaf · 14 · 27.3 s" in large type
+        val big = SpannableStringBuilder()
+        listOfNotNull(s.button, s.grind?.toString()).forEach { big.append(it).append(" · ") }
+        big.append(seconds(s.durationS))
+        addView(ctx.label("", 30f, font = Fonts.light).apply { this.text = big }, LinearLayout.LayoutParams(-2, -2))
     }
 
+    /** "41.1g (41g) · peak 9.1 bar · 92.8 °C": the profile only when it isn't just the button's name again. */
     private fun details(s: ShotRecord) = listOfNotNull(
-        s.profile,
-        s.finalGrams?.let { "%.1f g in the cup".format(it) },
-        s.targetGrams?.let { "target %.1f g".format(it) },
+        s.profile.takeUnless { it.equals(s.button, ignoreCase = true) },
+        weights(s),
         "peak %.1f bar".format(s.peakBar),
-        "brew %.1f °C".format(s.brewTemp),
+        "%.1f °C".format(s.brewTemp),
     ).joinToString("  ·  ")
+
+    /** "41.1g (41g)": the weight in the cup, then the target in brackets. */
+    private fun weights(s: ShotRecord): String? {
+        val target = s.targetGrams?.let { "(${grams(it)})" }
+        val final = s.finalGrams?.let { "%.1fg".format(it) }
+        return listOfNotNull(final ?: target?.let { "target" }, target).joinToString(" ").takeIf { it.isNotEmpty() }
+    }
+
+    /** 41.0 -> "41g", 36.5 -> "36.5g". */
+    private fun grams(g: Float): String = if (g % 1f == 0f) "%.0fg".format(g) else "%.1fg".format(g)
 
     // --- one shot, laid out like the live screen -----------------------------------------------
 
@@ -133,38 +145,61 @@ class HistoryScreen(
             }
         }
 
-        val (durationBlock, duration) = ctx.bigStat("Shot", Theme.text, sizeSp = 52f)
+        // the same card as the live screen: the date where the clock is, then the three numbers in the same places
+        val (durationBlock, duration) = ctx.bigStat("Shot", Theme.text, sizeSp = STAT_SP)
         duration.text = unitSpan("%.1f".format(s.durationS), "s")
-        val (peakBlock, peak) = ctx.bigStat("Peak", Theme.pressure, sizeSp = 36f)
+        val (peakBlock, peak) = ctx.bigStat("Peak", Theme.pressure, sizeSp = STAT_SP)
         peak.text = unitSpan("%.1f".format(s.peakBar), "bar")
-        val (brewBlock, brew) = ctx.bigStat("Brew", Theme.brew, sizeSp = 36f)
+        val (brewBlock, brew) = ctx.bigStat("Brew", Theme.brew, sizeSp = STAT_SP)
         brew.text = unitSpan("%.1f".format(s.brewTemp), "°C")
-        val date = ctx.label(dateFormat.format(Date(s.startedAt)), 13f, Theme.faint)
-
-        val bar = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ctx.rounded(Theme.card, 24f, Theme.border)
-            setPadding(ctx.dp(28), ctx.dp(10), ctx.dp(28), ctx.dp(10))
-            addView(
-                ctx.label(s.profile + (s.grind?.let { "  ·  $it" } ?: ""), 24f, font = Fonts.medium),
-                LinearLayout.LayoutParams(-2, -2),
-            )
-            addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            profile?.let {
-                addView(ctx.label(it.summary(), 13f, Theme.dim).apply { gravity = Gravity.END; maxLines = 2 }, LinearLayout.LayoutParams(-2, -2))
-            }
+        val date = ctx.label(headerFormat.format(Date(s.startedAt)), HEADER_SP, Theme.text, font = Fonts.medium).apply {
+            setSingleLine()
         }
+        // an invisible stand-in for the status lines, so everything above sits exactly where it does live
+        val footer = ctx.statusBlock(ctx.label(" ", 13f), ctx.label(" ", 13f))
 
         show(
             ctx.shotLayout(
                 nav = listOf(ctx.flatButton("Back") { showList() }, ctx.flatButton("Delete") { confirmDelete(s) }.apply { tag = "danger" }),
-                info = listOf(durationBlock, peakBlock, brewBlock, date),
+                header = date,
+                stats = listOf(durationBlock, peakBlock, brewBlock),
+                footer = footer,
+                footerVisible = false,
+                menuSlots = 4,   // as many as the live menu, so the card above is the same size
                 pressure = pressure,
                 flow = flow,
-                bottom = bar,
+                bottom = buttonsRow(s, profile),
             )
         )
+    }
+
+    /**
+     * The shot buttons as they were: the one that made this shot in its colour with its grind value, the other one grey,
+     * and in Rinse's place the profile that ran.
+     */
+    private fun buttonsRow(s: ShotRecord, profile: Profile?): View {
+        val used = ShotButton.values().firstOrNull { it.editable && s.button != null &&
+            (s.button.equals(store.buttons.label(it), true) || s.button.equals(it.defaultLabel, true)) }
+        val info = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ctx.rounded(Theme.card, 24f, Theme.border)
+            setPadding(ctx.dp(24), ctx.dp(8), ctx.dp(24), ctx.dp(8))
+            addView(ctx.label(s.profile, 18f, font = Fonts.medium).apply { setSingleLine() })
+            profile?.let {
+                addView(ctx.label(it.summary(), 13f, Theme.dim).apply { maxLines = 2 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(2) })
+            }
+        }
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(info, LinearLayout.LayoutParams(0, -1, 1f))
+        for (b in ShotButton.values().filter { it.editable }) {
+            val mine = b == used
+            val text = if (mine) listOfNotNull(s.button, s.grind?.toString()).joinToString(" · ") else store.buttons.label(b)
+            val button = ctx.shotButton(text).apply { isClickable = false }
+            ctx.styleShotButton(button, b.color, mine)
+            row.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = ctx.dp(12) })
+        }
+        return row
     }
 
     private fun confirmDelete(s: ShotRecord) {

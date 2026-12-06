@@ -67,7 +67,6 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
     private lateinit var clockText: TextView
     private lateinit var batteryText: TextView
     private lateinit var boltText: TextView
-    private lateinit var batteryIcon: BatteryIcon
     private lateinit var resetButton: Button
     private lateinit var pressureChart: ChartView
     private lateinit var flowChart: WeightFlowChart
@@ -100,7 +99,6 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
     private companion object {
         const val KEY_KIOSK = "kiosk"
         const val END_MARGIN_S = 0.6f
-        const val HEADER_SP = 19f
         const val REQ_CONNECT = 1
         const val REQ_SCAN = 2
         const val SETTLE_MIN_MS = 2500L
@@ -276,30 +274,24 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
     private fun buildLive(): View {
         shotButtons.clear()
 
-        val (timerBlock, timerValueText) = bigStat("Shot", Theme.dim, sizeSp = 52f)
-        val (brewBlock, brewValue) = bigStat("Brew", Theme.brew, sizeSp = 36f)
-        val (steamBlock, steamValue) = bigStat("Steam", Theme.steam, sizeSp = 36f)
+        val (timerBlock, timerValueText) = bigStat("Shot", Theme.dim, sizeSp = STAT_SP)
+        val (brewBlock, brewValue) = bigStat("Brew", Theme.brew, sizeSp = STAT_SP)
+        val (steamBlock, steamValue) = bigStat("Steam", Theme.steam, sizeSp = STAT_SP)
         timerText = timerValueText
         brewTemp = brewValue
         steamTemp = steamValue
         machineStatus = label("", 13f, Theme.dim)
         scaleStatus = label("", 13f, Theme.dim)
-        val status = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(machineStatus, LinearLayout.LayoutParams(-2, -2))
-            addView(scaleStatus, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        }
+        val status = statusBlock(machineStatus, scaleStatus)
         // clock and battery: same font, size and colour, so they read as one line
         clockText = label(clockFormat.format(java.util.Date()), HEADER_SP, Theme.text, font = Fonts.medium)
         boltText = label("⚡", HEADER_SP - 2f, Theme.text, font = Fonts.medium)
-        batteryIcon = BatteryIcon(this)
         batteryText = label("", HEADER_SP, Theme.text, font = Fonts.medium)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(clockText, LinearLayout.LayoutParams(0, -2, 1f))
             addView(boltText, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(3) })
-            addView(batteryIcon, LinearLayout.LayoutParams(dp(22), dp(12)).apply { marginEnd = dp(6) })
             addView(batteryText, LinearLayout.LayoutParams(-2, -2))
         }
 
@@ -329,20 +321,13 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for ((i, b) in ShotButton.values().withIndex()) {
-            val button = Button(this).apply {
-                textSize = 30f
-                typeface = Fonts.medium
-                isAllCaps = false
-                stateListAnimator = null
-                elevation = 0f
-                setOnClickListener { onShotButton(b) }
-            }
+            val button = shotButton("").apply { setOnClickListener { onShotButton(b) } }
             shotButtons[b] = button
             // flush with the chart cards above: gaps only between the buttons
             row.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) marginStart = dp(12) })
         }
 
-        return shotLayout(nav, listOf(timerBlock, brewBlock, steamBlock, status), pressureChart, flowChart, row, header)
+        return shotLayout(nav, header, listOf(timerBlock, brewBlock, steamBlock), status, pressureChart, flowChart, row)
     }
 
     /** Redraws everything the live view shows from the current state. */
@@ -360,19 +345,18 @@ class MainActivity : Activity(), Machine.Listener, Scale.Listener {
     private fun showBattery() {
         val known = batteryPercent >= 0
         val low = batteryPercent in 0..15 && !batteryCharging
-        batteryText.text = if (known) "$batteryPercent%" else ""
+        // the battery is drawn in the text itself, so it is exactly as tall as the digits and on their baseline
+        batteryText.text = if (known) SpannableString("B$batteryPercent%").apply { setSpan(BatterySpan(batteryPercent), 0, 1, 0) } else ""
         batteryText.setTextColor(if (low) Theme.red else Theme.text)
-        batteryIcon.visibility = if (known) View.VISIBLE else View.GONE
-        batteryIcon.set(batteryPercent, if (low) Theme.red else Theme.text)
         boltText.visibility = if (known && batteryCharging) View.VISIBLE else View.GONE
     }
 
-    /** "● Machine · Connected" and "● Scale · Connected · 82%": the dot carries the state's colour. */
+    /** "● Machine: Connected" and "● Scale: Connected · 82%": the dot carries the state's colour. */
     private fun statusLine(name: String, text: String, dotColor: Int): CharSequence {
-        val s = "●  $name  ·  $text"
+        val s = "●  $name: $text"
         return SpannableString(s).apply {
             setSpan(ForegroundColorSpan(dotColor), 0, 1, 0)
-            setSpan(ForegroundColorSpan(Theme.text), 3, 3 + name.length, 0)
+            setSpan(ForegroundColorSpan(Theme.text), 3, 4 + name.length, 0)
         }
     }
 
