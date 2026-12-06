@@ -71,7 +71,10 @@ itself, and everything is stored on the tablet.
 
 - Every shot except Rinse is saved with its profile, grind setting, duration, peak pressure, brew temperature,
   final and target weight, and the full pressure, flow and weight curves.
-- Tap a shot to see it in the same layout as the live screen. Swipe far left to delete one.
+- Tap a shot to see it in the same layout as the live screen, with the button that made it lit up. Swipe far left
+  to delete one.
+
+![A saved shot](docs/screenshots/shot.png)
 
 ### Grind settings from Home Assistant
 - Normal and Decaf show the grinder setting to use, e.g. **Normal · 22**, read from two Home Assistant helpers:
