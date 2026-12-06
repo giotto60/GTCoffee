@@ -1,6 +1,6 @@
-<img src="docs/icon/gt-coffee.svg" alt="GT Coffee" width="120" align="right">
+<p align="center"><img src="docs/icon/gt-coffee.svg" alt="GT Coffee" width="140"></p>
 
-# GT Coffee
+<h1 align="center">GT Coffee</h1>
 
 A small, fast Android app that drives a **Wendougee Lita** espresso machine directly over Bluetooth, with live
 pressure, flow and weight charts, shot profiles, a shot history, **stop-by-weight with a Bookoo scale**, and grind
